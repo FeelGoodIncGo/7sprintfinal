@@ -1,12 +1,14 @@
 package main
 
 import (
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestCafeNegative(t *testing.T) {
@@ -46,5 +48,80 @@ func TestCafeWhenOk(t *testing.T) {
 		handler.ServeHTTP(response, req)
 
 		assert.Equal(t, http.StatusOK, response.Code)
+	}
+}
+
+func TestCafeCount(t *testing.T) {
+	handler := http.HandlerFunc(mainHandle)
+
+	min := len(cafeList["moscow"])
+
+	requests := []struct {
+		count int // передаваемое значение count
+		want  int // ожидаемое количество кафе в ответе
+	}{
+		{0, 0},
+		{1, 1},
+		{2, 2},
+		{100, min},
+	}
+
+	for _, v := range requests {
+		response := httptest.NewRecorder()
+		req := httptest.NewRequest("GET", fmt.Sprintf("/cafe?city=moscow&count=%d", v.count), nil)
+
+		handler.ServeHTTP(response, req)
+
+		// Проверка, что запросы выполняются успешно
+		require.Equal(t, http.StatusOK, response.Code)
+
+		// Удаляем лишний перевод строки
+		body := strings.TrimSpace(response.Body.String())
+
+		var sumCafe []string
+		if body != "" {
+			sumCafe = strings.Split(body, ",")
+		}
+
+		assert.Equal(t, v.want, len(sumCafe), "count=%d", v.count)
+	}
+}
+
+func TestCafeSearch(t *testing.T) {
+	handler := http.HandlerFunc(mainHandle)
+
+	requests := []struct {
+		search    string
+		wantCount int
+	}{
+		{"фасоль", 0}, // не возвращается ни одного кафе
+		{"кофе", 2},   //  возвращается два кафе
+		{"вилка", 1},  // возвращается одно кафе
+	}
+
+	for _, v := range requests {
+		response := httptest.NewRecorder()
+		req := httptest.NewRequest("GET", fmt.Sprintf("/cafe?city=moscow&search=%s", v.search), nil)
+
+		handler.ServeHTTP(response, req)
+
+		// Проверка, что запросы выполняются успешно
+		require.Equal(t, http.StatusOK, response.Code)
+
+		// Удаляем лишний перевод строки
+		body := strings.TrimSpace(response.Body.String())
+
+		var sumCafeList []string
+		if body != "" {
+			sumCafeList = strings.Split(body, ",")
+		}
+
+		assert.Equal(t, v.wantCount, len(sumCafeList), "search=%s", v.search)
+
+		searchLow := strings.ToLower(v.search)
+		for _, cafe := range sumCafeList {
+			assert.True(t, strings.Contains(strings.ToLower(cafe), searchLow),
+				"кафе '%s' не содержит подстроку '%s'", cafe, v.search)
+		}
 	}
 }
